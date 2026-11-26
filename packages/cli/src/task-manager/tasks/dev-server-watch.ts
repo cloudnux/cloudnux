@@ -11,6 +11,7 @@ export const devServerWatch: Task = {
         const { workingDir, logger, eventEmitter, externalPackages } = params;
         const entryPath = path.resolve(workingDir, "app.ts");
         const outputFile = path.resolve(workingDir, "index.mjs");
+        const debugPort = params.debugPort;
 
         let child: ReturnType<typeof fork> | null = null;
 
@@ -52,7 +53,7 @@ export const devServerWatch: Task = {
                                     console.error(`cannot stop process ${child.pid}`);
                                 }
                             }
-                            child = startModule(outputFile, ["--enable-source-maps"], logger, eventEmitter);
+                            child = startModule(outputFile, ["--enable-source-maps", ...(debugPort ? [`--inspect=${debugPort}`] : [])], logger, eventEmitter);
                         });
                     }
                 }

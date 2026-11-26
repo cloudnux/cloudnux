@@ -38,6 +38,8 @@ export const defaultConfig: Config = {
             port: 3000,
             // secrets of the local secrets service, next to .env (not in the disposable .nux folder)
             secretsFile: "./.secrets.json",
+            // default debug port for Node.js inspector
+            debugPort: 9229,
             moduleTemplatePath: "./templates/local/module.ts.ejs",
             devServerTemplatePath: "./templates/local/dev-server.ts.ejs",
             tasks: [

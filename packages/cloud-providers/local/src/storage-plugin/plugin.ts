@@ -73,7 +73,7 @@ export const storagePlugin: FastifyPluginAsync<StoragePluginOptions> =
                 (_request, body, done) => done(null, body),
             );
 
-            uploads.put(`${urlPrefix}*`, async (request, reply) => {
+            uploads.put(`${urlPrefix}*`, { config: { rawBody: false } }, async (request, reply) => {
                 const target = parseObjectUrl(request.url.split("?")[0], urlPrefix);
                 if (!target) {
                     return reply.status(400).send({ error: `Expected PUT ${urlPrefix}<bucket>/<key>` });

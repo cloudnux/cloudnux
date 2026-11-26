@@ -68,6 +68,11 @@ export type Environment<TTaskParams extends TaskParamBase = any> = {
      */
     secretsFile?: string,
     /**
+     * Debug port for Node.js inspector
+     * @default 9229
+     */
+    debugPort?: number,
+    /**
      * additional parameters for this environment
      */
     [key: string]: any
