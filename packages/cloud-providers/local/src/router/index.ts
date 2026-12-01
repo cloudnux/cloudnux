@@ -5,6 +5,7 @@ import fastifyPrintRoutes from 'fastify-print-routes';
 
 import { setWebSocketManager } from "../services/websocket";
 import { setInvokeManager } from "../services/invoke";
+import { setStorageTriggersManager } from "../services/storage";
 import { logger, enterLogContext, runWithLogContext, subscribeToLogs } from "../logger";
 import "../logger/types";
 
@@ -65,6 +66,7 @@ export function createRouter(): RouterInstance {
   fastify.addHook('onReady', () => {
     setWebSocketManager(fastify.websockets);
     setInvokeManager(fastify.invokes);
+    setStorageTriggersManager(fastify.storageTriggers)
   });
 
   return fastify;

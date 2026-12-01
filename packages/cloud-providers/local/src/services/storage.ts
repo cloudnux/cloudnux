@@ -1,8 +1,7 @@
-import { createHash } from 'crypto';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { requireEnvDir } from "../utils/dirs";
 import {
     encodeStorageKey,
     getService,
@@ -16,11 +15,15 @@ import {
     StorageWriteResult,
 } from "@cloudnux/core-cloud-provider";
 import { getStorageBaseUrl, signUpload } from "./storage-signing";
-import { notifyObjectCreated, OBJECT_CREATED_MESSAGE_TYPE } from "./storage-notifications";
+import { StorageTriggerManager, StorageTriggerRegistrationEntry, StorageTriggerMessage, StorageTriggerResult } from "../storage-plugin/types";
+import { requireEnvDir } from "../utils/dirs";
+
+let _manager: StorageTriggerManager | null = null;
 
 /** Default lifetime of signed URLs, in seconds */
 const DEFAULT_EXPIRES_IN = 300;
 
+const MAX_STORAGE_TRIGGER_RETRIES = 3;
 // Use fs.promises for async file operations
 const { mkdir, writeFile, readFile, unlink, access, readdir, stat } = fs.promises;
 
@@ -29,6 +32,10 @@ export const STORAGE_DIR_ENV = "DEV_CLOUD_STORAGE_BUCKET";
 
 /** Suffix of the sidecar file holding a stored object's write options */
 export const METADATA_SUFFIX = ".metadata.json";
+
+export function setStorageTriggersManager(manager: StorageTriggerManager) {
+    _manager = manager;
+}
 
 /**
  * Resolve the local storage directory.
@@ -58,7 +65,7 @@ export function assertValidBucket(bucket: string): void {
  * (the same key write() reports back)
  * @param filePath Requested key
  */
-export function toStoredKey(filePath: string): string {
+function toStoredKey(filePath: string): string {
     const normalized = path.normalize(filePath).replace(/^(\.\.(\/|\\|$))+/, '');
     return path.join('/', normalized).slice(1).split(path.sep).join('/');
 }
@@ -68,7 +75,7 @@ export function toStoredKey(filePath: string): string {
  * @param message Message body (object or JSON string)
  * @returns The created object, or null for any other message
  */
-export function parseLocalObjectCreated(message: unknown): StorageObjectCreated | null {
+function parseLocalObjectCreated(message: unknown): StorageObjectCreated | null {
     let body: any = message;
     if (typeof body === 'string') {
         try {
@@ -77,7 +84,7 @@ export function parseLocalObjectCreated(message: unknown): StorageObjectCreated 
             return null;
         }
     }
-    if (!body || typeof body !== 'object' || body.type !== OBJECT_CREATED_MESSAGE_TYPE) return null;
+    if (!body || typeof body !== 'object') return null;
     if (typeof body.bucket !== 'string' || typeof body.key !== 'string') return null;
     return {
         bucket: body.bucket,
@@ -87,7 +94,51 @@ export function parseLocalObjectCreated(message: unknown): StorageObjectCreated 
         eTag: body.eTag,
     };
 }
+// Pure function to calculate backoff delay
+const calculateBackoffDelay = (attempts: number): number => {
+    return Math.pow(2, attempts) * 100;
+};
 
+function scheduleStorageTriggerRetry(
+    entry: StorageTriggerRegistrationEntry,
+    message: StorageTriggerMessage,
+    logger: LoggerService,
+    info: { err?: unknown; result?: StorageTriggerResult }
+): void {
+    const attempts = (message.attempts ?? 0) + 1;
+    logger.error({ message, ...info }, 'Storage trigger failed');
+
+    if (attempts >= MAX_STORAGE_TRIGGER_RETRIES) {
+        logger.error({ message }, 'Storage trigger exhausted retries, giving up');
+        return;
+    }
+
+    const delayMs = calculateBackoffDelay(attempts);
+    setTimeout(() => {
+        invokeStorageTrigger(entry, { ...message, attempts }, logger);
+    }, delayMs);
+}
+
+async function invokeStorageTrigger(
+    entry: StorageTriggerRegistrationEntry,
+    message: StorageTriggerMessage,
+    logger: LoggerService
+): Promise<void> {
+    try {
+        const result = await entry.handler(message);
+        if (result.status === "error") {
+            scheduleStorageTriggerRetry(entry, message, logger, { result });
+        }
+    } catch (err) {
+        scheduleStorageTriggerRetry(entry, message, logger, { err });
+    }
+}
+
+async function runStorageTrigger(matched: StorageTriggerRegistrationEntry[], message: StorageTriggerMessage, logger: LoggerService): Promise<void> {
+    for (const entry of matched) {
+        await invokeStorageTrigger(entry, message, logger);
+    }
+}
 /**
  * Create a local storage service that uses the filesystem
  * @returns Local filesystem storage service implementation
@@ -199,17 +250,17 @@ export function createLocalStorageService(): StorageService {
                 await writeMetadata(fullPath, options);
             }
 
-            // Key as actually stored: normalized, `/` separated, no `../` or `./`
-            const storedKey = path.relative(path.join(baseDir, bucket), fullPath).split(path.sep).join('/');
+            const storedKey = toStoredKey(filePath);
 
-            // Like S3 event notifications: every successful write is announced to
-            // the matching notification rules (never fails the write itself)
-            const buffer = typeof data === 'string' ? Buffer.from(data) : data;
-            await notifyObjectCreated(bucket, storedKey, {
-                size: buffer.length,
+            const matchedTriggers = _manager?.match(bucket, storedKey, "created");
+            runStorageTrigger(matchedTriggers || [], {
+                event: "created",
+                bucket,
+                key: storedKey,
+                size: typeof data === 'string' ? Buffer.byteLength(data) : data.length,
                 contentType: options?.contentType,
-                eTag: createHash('md5').update(buffer).digest('hex'),
-            });
+                requestId: randomUUID()
+            }, logger);
 
             return {
                 bucket,
@@ -229,9 +280,17 @@ export function createLocalStorageService(): StorageService {
 
             const fullPath = getFullPath(bucket, filePath);
             const metadataPath = `${fullPath}${METADATA_SUFFIX}`;
-
+            const storedKey = toStoredKey(filePath);
             try {
                 await unlink(fullPath);
+
+                const matchedTriggers = _manager?.match(bucket, storedKey, "removed");
+                runStorageTrigger(matchedTriggers || [], {
+                    event: "removed",
+                    bucket,
+                    key: storedKey,
+                    requestId: randomUUID()
+                }, logger);
 
                 // Try to delete metadata file if it exists
                 try {

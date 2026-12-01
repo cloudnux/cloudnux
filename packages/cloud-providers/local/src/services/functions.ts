@@ -3,11 +3,12 @@ import * as querystring from "querystring"
 import "fastify-raw-body";
 import { FastifyRequest, FastifyReply } from "fastify";
 
-import { EventBatchItemResult, EventFunctionContext, EventRequest, FunctionsService, HttpFunctionContext, HttpMethod, HTTPRequest, InvokeFunctionContext, InvokeRequest, ScheduleFunctionContext, ScheduleRequest, WebSocketFunctionContext, WebSocketRequest, parseCookieHeader } from "@cloudnux/core-cloud-provider";
+import { EventBatchItemResult, EventFunctionContext, EventRequest, FunctionsService, HttpFunctionContext, HttpMethod, HTTPRequest, InvokeFunctionContext, InvokeRequest, ScheduleFunctionContext, ScheduleRequest, WebSocketFunctionContext, WebSocketRequest, parseCookieHeader, StorageRequest, StorageFunctionContext } from "@cloudnux/core-cloud-provider";
 
 import { QueueMessage } from "../queue-plugin/types";
 import { ScheduledJob, JobExecution } from "../schedule-plugin/types";
 import { WebSocketEvent } from "../websocket-plugin/types";
+import { StorageTriggerMessage } from "../storage-plugin/types";
 
 
 const getFullUrlFromRequest = (request: FastifyRequest) => {
@@ -101,6 +102,18 @@ export function createLocalFunctionsService(): FunctionsService {
             };
             return [invokeRequest];
         },
+        createStorageRequest: (message: StorageTriggerMessage) => {
+            const storageRequest: StorageRequest = {
+                bucket: message.bucket,
+                key: message.key,
+                event: message.event,
+                size: message.size,
+                contentType: message.contentType,
+                attempts: 0,
+                requestId: message.requestId,
+            };
+            return [storageRequest];
+        },
 
         buildHttpResponse: (context: HttpFunctionContext, _: FastifyRequest, reply: FastifyReply) => {
             const headers = { ...(context.response.headers ?? {}) };
@@ -140,5 +153,8 @@ export function createLocalFunctionsService(): FunctionsService {
             // the whole response, same as AWS — the caller's invoke client unwraps it
             return context.response;
         },
+        buildStorageResponse: (context: StorageFunctionContext) => {
+            return context.response;
+        }
     }
 }

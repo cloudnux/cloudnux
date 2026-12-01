@@ -4,7 +4,6 @@ import { EventBrokerService, registerService } from '@cloudnux/core-cloud-provid
 
 import { storagePlugin } from '../../storage-plugin';
 import { createLocalStorageService } from '../../services/storage';
-import { addNotificationRule } from '../../services/storage-notifications';
 import { createTempDir, cleanupDir } from '../helpers/test-utils';
 
 const published: { target: string; message: any }[] = [];
@@ -50,8 +49,7 @@ describe('storage-plugin uploads through signed URLs', () => {
     expect(signed.key).toBe('uploads/a b.jpg');
   });
 
-  it('accepts the signed upload, stores the object and fires the notification rules', async () => {
-    await addNotificationRule({ id: 'uploads', bucket: 'invoices', prefix: 'uploads/', events: ['created'], queue: 'invoice-processing' });
+  it('accepts the signed upload, stores the object', async () => {
     const storage = createLocalStorageService();
     const signed = await storage.createUploadUrl('uploads/a.jpg', 'invoices', { contentType: 'image/jpeg', contentLength: 4 });
 
@@ -119,12 +117,6 @@ describe('storage-plugin uploads through signed URLs', () => {
     const res = await app.inject({ method: 'PUT', url: pathOf(signed.url), headers: signed.headers, payload: 'x' });
     expect(res.statusCode).toBe(403);
     expect(res.json().error).toMatch(/expired/);
-  });
-
-  it('never serves the notification rules file', async () => {
-    await addNotificationRule({ id: 'r', bucket: 'docs', events: ['created'], queue: 'q' });
-    const res = await app.inject({ method: 'GET', url: '/__storage/notifications.metadata.json' });
-    expect(res.statusCode).toBe(404);
   });
 
   it('creates a plain download URL', async () => {

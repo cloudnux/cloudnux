@@ -5,7 +5,7 @@
       - config: the full entrypoint object 
 %>
 import { RouterInstance } from '@cloudnux/local-cloud-provider';
-import { httpHandler, scheduleHandler, eventBrokerHandler, invokeHandler, websocketHandler } from "@cloudnux/cloud-sdk";
+import { httpHandler, scheduleHandler, eventBrokerHandler, invokeHandler, websocketHandler, storageHandler } from "@cloudnux/cloud-sdk";
 import "@cloudnux/local-cloud-provider/schedule-plugin";
 import "@cloudnux/local-cloud-provider/queue-plugin";
 import "@cloudnux/local-cloud-provider/websocket-plugin";
@@ -65,6 +65,26 @@ async function entries(app: RouterInstance) {
             return websocketHandler(src["<%= entry.handler %>"], connectionId, event, data, request, reply);
           }
         });
+    <%_ } _%>
+    <%_ if(entry.trigger.type === "storage") {
+          const target = $$parseStorageHandler(entry.handler, name);
+    _%>
+    app.storageTriggers.register({
+      ...<%- JSON.stringify(entry.trigger.options) %>,
+      <%_ if (target.kind === "queue") { _%>
+      handler: async (message) => {
+        await app.queues.enqueueMessage("<%= target.name %>", message, {});
+        return { status: "success" };
+      }
+      <%_ } else if (target.kind === "topic") { _%>
+      handler: async (message) => {
+        await app.queues.publishTopic("<%= target.name %>", message, {});
+        return { status: "success" };
+      }
+      <%_ } else { _%>
+      handler: (message) => storageHandler(src["<%= entry.handler %>"], message)
+      <%_ } _%>
+    });
     <%_ } _%>
   <%_ } _%>
 }

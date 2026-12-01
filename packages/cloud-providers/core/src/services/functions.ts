@@ -267,16 +267,43 @@ export type WebSocketFunctionContext = FunctionContext & {
 }
 //#endregion
 
+//#region [Storage]
+export type StorageRequest = {
+    bucket: string;
+    key: string;
+    event: "created" | "removed";
+    size?: number;
+    contentType?: string;
+    attempts?: number;
+    requestId?: string;
+    moduleName?: string;
+}
+
+export type StorageResponse = {
+    status: "success" | "error",
+    body?: any,
+}
+
+export type StorageFunctionContext = FunctionContext & {
+    type: "Storage";
+    request: StorageRequest;
+    response: StorageResponse;
+}
+
+//#endregion
+
 export interface FunctionsService extends IService {
     createHttRequest(...args: any[]): [HTTPRequest];
     createScheduleRequest(...args: any[]): [ScheduleRequest];
     createEventRequest(...args: any[]): [EventRequest];
     createWebSocketRequest(...args: any[]): [WebSocketRequest];
     createInvokeRequest(...args: any[]): [InvokeRequest];
+    createStorageRequest(...args: any[]): [StorageRequest];
 
     buildHttpResponse(httpFunctionContext: HttpFunctionContext, ...args: any[]): any
     buildScheduleResponse(scheduleFunctionContext: ScheduleFunctionContext, ...args: any[]): any;
     buildEventResponse(eventFunctionContext: EventFunctionContext, ...args: any[]): Promise<EventBatchItemResult>;
     buildWebSocketResponse(webSocketFunctionContext: WebSocketFunctionContext, ...args: any[]): any;
     buildInvokeResponse(invokeFunctionContext: InvokeFunctionContext, ...args: any[]): any;
+    buildStorageResponse(storageFunctionContext: StorageFunctionContext, ...args: any[]): any;
 }

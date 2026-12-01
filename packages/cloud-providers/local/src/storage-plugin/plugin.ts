@@ -6,8 +6,10 @@ import fsPlugin from "fastify-plugin";
 import fastifyStatic from "@fastify/static";
 
 import { createLocalStorageService, getLocalStorageDir, METADATA_SUFFIX } from "../services/storage";
+
 import { verifyUpload } from "../services/storage-signing";
-import { StoragePluginOptions } from "./types";
+import { registerStorageTrigger, matchStorageTriggers } from "./triggers";
+import { StoragePluginOptions, StorageTriggerRegistry, StorageTriggerRegistrationEntry, StorageTriggerManager } from "./types";
 
 const DEFAULT_PREFIX = "__storage";
 const DEFAULT_UPLOAD_BODY_LIMIT = 500 * 1024 * 1024;
@@ -55,6 +57,8 @@ export const storagePlugin: FastifyPluginAsync<StoragePluginOptions> =
         const root = getLocalStorageDir();
         const prefix = (options.prefix ?? DEFAULT_PREFIX).replace(/^\/+|\/+$/g, "");
         const urlPrefix = `/${prefix}/`;
+
+        const storageTriggerRegistry: StorageTriggerRegistry = {};
 
         if (!fs.existsSync(root)) {
             fs.mkdirSync(root, { recursive: true });
@@ -133,6 +137,15 @@ export const storagePlugin: FastifyPluginAsync<StoragePluginOptions> =
                 allowedPath: (pathName) => !pathName.endsWith(METADATA_SUFFIX),
             });
         });
+
+        app.decorate("storageTriggers", {
+            register: (params: StorageTriggerRegistrationEntry) => {
+                return registerStorageTrigger(storageTriggerRegistry, params);
+            },
+            match: (bucket: string, key: string, event: StorageTriggerRegistrationEntry["event"]) => {
+                return matchStorageTriggers(storageTriggerRegistry, bucket, key, event);
+            }
+        } satisfies StorageTriggerManager);
     }, {
         name: "storage-plugin",
     });

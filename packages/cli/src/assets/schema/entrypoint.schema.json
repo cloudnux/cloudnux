@@ -308,6 +308,42 @@
                 "message"
             ]
         },
+        "StorageEvent": {
+            "enum": [
+                "created",
+                "removed"
+            ]
+        },
+        "StorageTrigger": {
+            "type": "object",
+            "properties": {
+                "options": {
+                    "type": "object",
+                    "properties": {
+                        "bucket": {
+                            "type": "string"
+                        },
+                        "event": {
+                            "$ref": "#/definitions/StorageEvent"
+                        },
+                        "prefix": {
+                            "type": "string"
+                        },
+                        "suffix": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "bucket",
+                        "event"
+                    ],
+                    "additionalProperties": false
+                }
+            },
+            "required": [
+                "options"
+            ]
+        },
         "InvokeTrigger": {
             "type": "object",
             "properties": {
@@ -371,7 +407,8 @@
                         "schedule",
                         "event",
                         "websocket",
-                        "invoke"
+                        "invoke",
+                        "storage"
                     ]
                 }
             },
@@ -435,6 +472,18 @@
                     "then": {
                         "$ref": "#/definitions/InvokeTrigger"
                     }
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "type": {
+                                "const": "storage"
+                            }
+                        }
+                    },
+                    "then": {
+                        "$ref": "#/definitions/StorageTrigger"
+                    }
                 }
             ],
             "required": [
@@ -455,7 +504,30 @@
                 "trigger",
                 "handler"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "trigger": {
+                                "properties": {
+                                    "type": {
+                                        "const": "storage"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "then": {
+                        "properties": {
+                            "handler": {
+                                "description": "A module path, or a \"queue:<name>\" / \"topic:<name>\" target forwarded to the event broker with no user function",
+                                "pattern": "^(?:queue:.+|topic:.+|[^:]+)$"
+                            }
+                        }
+                    }
+                }
+            ]
         },
         "Record": {
             "type": "object",
