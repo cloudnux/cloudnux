@@ -64,7 +64,7 @@ export interface StorageService extends IService {
      * @param message Message body, as returned by the event context's message()
      * @returns The created object, or null if the message is not an object-created event (e.g. a test event)
      */
-    parseObjectCreated(message: unknown): StorageObjectCreated | null;
+    parseStorageEvent(message: unknown): StorageObjectEvent | null;
 }
 
 export interface SignedUploadOptions {
@@ -109,16 +109,14 @@ export interface SignedUrl {
     key: string;
 }
 
-export interface StorageObjectCreated {
-    /** Bucket or container name */
+export type StorageObjectEventType = "created" | "removed";
+
+export interface StorageObjectEvent {
+    event: StorageObjectEventType;
     bucket: string;
-    /** Object key, decoded */
     key: string;
-    /** Size in bytes, if the event carries it */
     size?: number;
-    /** Content type, if the event carries it (S3 events do not) */
     contentType?: string;
-    /** ETag of the object, if the event carries it */
     eTag?: string;
 }
 

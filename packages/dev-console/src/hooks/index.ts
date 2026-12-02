@@ -9,9 +9,6 @@ export { useTopics, useTopicDetails } from './useTopics'
 export {
   useStorageBuckets,
   useStorageObjects,
-  useStorageNotificationRules,
-  useAddStorageNotificationRule,
-  useDeleteStorageNotificationRule,
 } from './useStorage'
 
 export { useInvokeHistory } from './useInvokes'

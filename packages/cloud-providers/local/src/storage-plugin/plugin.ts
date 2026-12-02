@@ -5,7 +5,8 @@ import { FastifyInstance, FastifyPluginAsync } from "fastify";
 import fsPlugin from "fastify-plugin";
 import fastifyStatic from "@fastify/static";
 
-import { createLocalStorageService, getLocalStorageDir, METADATA_SUFFIX } from "../services/storage";
+import { getService, StorageService } from "@cloudnux/core-cloud-provider";
+import { getLocalStorageDir, METADATA_SUFFIX } from "../services/storage";
 
 import { verifyUpload } from "../services/storage-signing";
 import { registerStorageTrigger, matchStorageTriggers } from "./triggers";
@@ -96,7 +97,7 @@ export const storagePlugin: FastifyPluginAsync<StoragePluginOptions> =
                     return reply.status(verification.status).send({ error: verification.error });
                 }
 
-                const storage = createLocalStorageService();
+                const storage = getService<StorageService>("storage");
                 if (verification.ifNoneMatch && await storage.exists(target.key, target.bucket)) {
                     return reply.status(412).send({ error: "PreconditionFailed: the object already exists" });
                 }

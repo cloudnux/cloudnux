@@ -106,6 +106,7 @@ describe('invoke-plugin', () => {
     expect(billing.invokes.entries()).toEqual([
       { module: 'invoices', name: 'create' },
       { module: 'invoices', name: 'fail' },
+      { module: 'invoices', name: 'refuse' },
     ]);
     expect(billing.invokes.entries('other')).toEqual([]);
   });

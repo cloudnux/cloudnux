@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Fastify, { FastifyInstance } from 'fastify';
-import { EventBrokerService, registerService } from '@cloudnux/core-cloud-provider';
+import { EventBrokerService, getService, registerService } from '@cloudnux/core-cloud-provider';
 
 import { storagePlugin } from '../../storage-plugin';
-import { createLocalStorageService } from '../../services/storage';
+import { createLocalStorageService, setStorageTriggersManager } from '../../services/storage';
 import { createTempDir, cleanupDir } from '../helpers/test-utils';
 
 const published: { target: string; message: any }[] = [];
@@ -31,6 +31,21 @@ describe('storage-plugin uploads through signed URLs', () => {
     app = Fastify();
     await app.register(storagePlugin, { prefix: '__storage' });
     await app.ready();
+
+    // Wire this app's trigger registry into services/storage.ts, then register
+    // a notification rule forwarding 'invoices' object-created events to the
+    // event broker - mirrors how a real entrypoint-driven storage trigger
+    // would be wired by the dev server (see router/index.ts), since writes no
+    // longer publish unconditionally (deprecated-code removal, dbdcf63).
+    setStorageTriggersManager(app.storageTriggers);
+    app.storageTriggers.register({
+      bucket: 'invoices',
+      event: 'created',
+      handler: async (message) => {
+        await getService<EventBrokerService>('event-broker').publish('queue:uploads', message);
+        return { status: 'success' };
+      },
+    });
   });
 
   afterEach(async () => {

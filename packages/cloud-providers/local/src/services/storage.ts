@@ -9,7 +9,7 @@ import {
     SignedDownloadOptions,
     SignedUploadOptions,
     SignedUrl,
-    StorageObjectCreated,
+    StorageObjectEvent,
     StorageService,
     StorageWriteOptions,
     StorageWriteResult,
@@ -71,29 +71,21 @@ function toStoredKey(filePath: string): string {
 }
 
 /**
- * Read the object-created message sent by a local storage notification rule
+ * Read the message sent by a local storage trigger forwarded to a queue or topic
  * @param message Message body (object or JSON string)
- * @returns The created object, or null for any other message
+ * @returns The object event, or null for any other message
  */
-function parseLocalObjectCreated(message: unknown): StorageObjectCreated | null {
+function parseLocalStorageEvent(message: unknown): StorageObjectEvent | null {
     let body: any = message;
     if (typeof body === 'string') {
-        try {
-            body = JSON.parse(body);
-        } catch {
-            return null;
-        }
+        try { body = JSON.parse(body); } catch { return null; }
     }
     if (!body || typeof body !== 'object') return null;
+    if (body.event !== 'created' && body.event !== 'removed') return null;
     if (typeof body.bucket !== 'string' || typeof body.key !== 'string') return null;
-    return {
-        bucket: body.bucket,
-        key: body.key,
-        size: body.size,
-        contentType: body.contentType,
-        eTag: body.eTag,
-    };
+    return { event: body.event, bucket: body.bucket, key: body.key, size: body.size, contentType: body.contentType };
 }
+
 // Pure function to calculate backoff delay
 const calculateBackoffDelay = (attempts: number): number => {
     return Math.pow(2, attempts) * 100;
@@ -386,8 +378,8 @@ export function createLocalStorageService(): StorageService {
             };
         },
 
-        parseObjectCreated(message: unknown): StorageObjectCreated | null {
-            return parseLocalObjectCreated(message);
+        parseStorageEvent(message: unknown): StorageObjectEvent | null {
+            return parseLocalStorageEvent(message);
         }
     };
 }

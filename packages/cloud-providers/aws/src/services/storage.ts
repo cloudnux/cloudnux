@@ -7,10 +7,10 @@ import {
     SignedDownloadOptions,
     SignedUploadOptions,
     SignedUrl,
-    StorageObjectCreated,
     StorageService,
     StorageWriteOptions,
     StorageWriteResult,
+    StorageObjectEvent,
 } from '@cloudnux/core-cloud-provider';
 
 /** Default lifetime of signed URLs, in seconds */
@@ -24,14 +24,14 @@ function decodeS3Key(key: string): string {
 }
 
 /**
- * Read an S3 "object created" event in any of the shapes it reaches a queue:
+ * Read an S3 "object created"/"object removed" event in any of the shapes it reaches a queue:
  * - S3 event notification ({ Records: [{ eventSource: "aws:s3", s3: {...} }] })
  * - the same inside an SNS envelope ({ Type: "Notification", Message: "<json>" })
- * - EventBridge ({ source: "aws.s3", "detail-type": "Object Created", detail: {...} })
+ * - EventBridge ({ source: "aws.s3", "detail-type": "Object Created" | "Object Deleted", detail: {...} })
  * Returns null for anything else, including the s3:TestEvent sent when a
  * notification is configured.
  */
-export function parseS3ObjectCreated(message: unknown): StorageObjectCreated | null {
+function parseS3StorageEvent(message: unknown): StorageObjectEvent | null {
     let body: any = message;
     if (typeof body === 'string') {
         try {
@@ -44,14 +44,15 @@ export function parseS3ObjectCreated(message: unknown): StorageObjectCreated | n
 
     // SNS envelope (S3 -> SNS -> SQS without raw message delivery)
     if (body.Type === 'Notification' && typeof body.Message === 'string') {
-        return parseS3ObjectCreated(body.Message);
+        return parseS3StorageEvent(body.Message);
     }
 
     // EventBridge
-    if (body.source === 'aws.s3' && body['detail-type'] === 'Object Created' && body.detail) {
+    if (body.source === 'aws.s3' && (body['detail-type'] === 'Object Created' || body['detail-type'] === 'Object Deleted') && body.detail) {
         const detail = body.detail;
         if (!detail.bucket?.name || !detail.object?.key) return null;
         return {
+            event: body['detail-type'] === 'Object Created' ? 'created' : 'removed',
             bucket: detail.bucket.name,
             key: detail.object.key,
             size: detail.object.size,
@@ -62,9 +63,11 @@ export function parseS3ObjectCreated(message: unknown): StorageObjectCreated | n
     // S3 event notification
     if (Array.isArray(body.Records)) {
         const record = body.Records.find((r: any) =>
-            r?.eventSource === 'aws:s3' && typeof r.eventName === 'string' && r.eventName.startsWith('ObjectCreated:'));
+            r?.eventSource === 'aws:s3' && typeof r.eventName === 'string' &&
+            (r.eventName.startsWith('ObjectCreated:') || r.eventName.startsWith('ObjectRemoved:')));
         if (!record?.s3?.bucket?.name || !record.s3.object?.key) return null;
         return {
+            event: record.eventName.startsWith('ObjectCreated:') ? 'created' : 'removed',
             bucket: record.s3.bucket.name,
             key: decodeS3Key(record.s3.object.key),
             size: record.s3.object.size,
@@ -276,8 +279,8 @@ export function createStorageService(): StorageService {
             };
         },
 
-        parseObjectCreated(message: unknown): StorageObjectCreated | null {
-            return parseS3ObjectCreated(message);
+        parseStorageEvent(message: unknown): StorageObjectEvent | null {
+            return parseS3StorageEvent(message);
         }
     };
 }

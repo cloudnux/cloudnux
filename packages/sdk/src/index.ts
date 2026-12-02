@@ -22,7 +22,7 @@ export type {
     SignedUploadOptions,
     SignedDownloadOptions,
     SignedUrl,
-    StorageObjectCreated,
+    StorageObjectEvent,
     StorageService,
     LocationService,
     LocationAddress,
@@ -53,6 +53,9 @@ export type {
     EmailAttachment,
     EmailSendResult,
     SecretsService,
+    StorageFunctionContext,
+    StorageRequest,
+    StorageResponse,
 } from "@cloudnux/core-cloud-provider";
 
 export { ErrorCode, WebSocketConnectionGoneError, InvokeError, SecretsNotFoundError } from "@cloudnux/core-cloud-provider";

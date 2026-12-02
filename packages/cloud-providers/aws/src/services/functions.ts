@@ -173,6 +173,11 @@ export function createFunctionsService(): FunctionsService {
             };
             return [invokeRequest];
         },
+        createStorageRequest(/* _args: any[] */) {
+            throw new Error('createStorageRequest is not implemented');
+        },
+
+
         buildHttpResponse: (ctx: HttpFunctionContext) => {
             const response = ctx.response;
             if (500 <= response.status && response.status < 600) {
@@ -224,5 +229,8 @@ export function createFunctionsService(): FunctionsService {
             // the whole response — the caller's invoke client unwraps it (body or InvokeError)
             return ctx.response;
         },
+        buildStorageResponse: (/* _ctx: StorageFunctionContext */) => {
+            throw new Error('buildStorageResponse is not implemented');
+        }
     }
 }
